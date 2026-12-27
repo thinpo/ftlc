@@ -917,10 +917,12 @@ void syslog(int pri, const char* f, ...) {
   va_end(ap);
 }
 extern void* __ftl_fn_addrs[];
+__attribute__((noinline))
 void* __ftl_fn_addr(long id) {
   if (!id) return 0;
-  if ((unsigned long)id >= 0x10000) return (void*)id;
-  return __ftl_fn_addrs[id];
+  unsigned long u = (unsigned long)id;
+  void* r = __ftl_fn_addrs[u < 0x10000 ? u : 0];
+  return u >= 0x10000 ? (void*)id : r;
 }
 typedef struct { const char* dli_fname; void* dli_fbase; const char* dli_sname; void* dli_saddr; } Dl_info;
 static int __ftl_dl_failed;
