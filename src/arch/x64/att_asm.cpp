@@ -1922,10 +1922,10 @@ String asm_expand(StringView text, String& out, usize* err_line) {
         e = min(text.find('\n', at), text.size());
         StringView line = text.substr(at, e - at);
         for (usize k = 0, q = 0, from = 0; k <= line.size(); ++k)
-            if (k == line.size() || (!q && (line[k] == ';' || (line[k] == '#' && (k == 0 || line[k - 1] != '\''))))) {
+            if (k == line.size() || (!q && (line[k] == ';' || (arch_info.arch != Arch::A64 && line[k] == '#' && (k == 0 || line[k - 1] != '\''))))) {
                 g.stmt(line.substr(from, k - from));
                 from = k + 1;
-                if (k < line.size() && line[k] == '#') break;
+                if (k < line.size() && line[k] == '#' && arch_info.arch != Arch::A64) break;
             } else if (line[k] == '"' && (k == 0 || line[k - 1] != '\\')) {
                 q ^= 1;
             } else if (line[k] == '\'' && !q && k + 1 < line.size()) {

@@ -297,7 +297,7 @@ static bool known_system_header(StringView name) {
         "strings.h", "alloca.h", "fcntl.h", "dirent.h", "pthread.h", "sched.h", "semaphore.h", "spawn.h", "poll.h",
         "termios.h", "dlfcn.h", "malloc.h", "memory.h", "endian.h", "byteswap.h", "getopt.h", "libgen.h", "fnmatch.h",
         "glob.h", "pwd.h", "grp.h", "utime.h", "netdb.h", "syslog.h", "regex.h", "iconv.h", "langinfo.h", "nl_types.h",
-        "search.h", "wordexp.h", "cpuid.h", "elf.h", "link.h", "immintrin.h", "x86intrin.h", "x86gprintrin.h", "mmintrin.h",
+        "search.h", "wordexp.h", "cpuid.h", "elf.h", "link.h", "arm_neon.h", "immintrin.h", "x86intrin.h", "x86gprintrin.h", "mmintrin.h",
         "emmintrin.h", "xmmintrin.h", "smmintrin.h", "tmmintrin.h", "nmmintrin.h", "pmmintrin.h", "wmmintrin.h",
         "stdc-predef.h", "features.h", "execinfo.h", "ucontext.h", "sys/ucontext.h", "err.h", "ftw.h", "paths.h", "sysexits.h",
         "ifaddrs.h", "mntent.h", "utmp.h", "values.h", "sys/types.h", "sys/time.h", "sys/stat.h", "sys/wait.h",
@@ -331,9 +331,10 @@ static bool apple_header(StringView n) {
     static const StringView names =
         " TargetConditionals.h Availability.h AvailabilityMacros.h AvailabilityVersions.h mach-o/dyld.h xlocale.h"
         " mach/mach_time.h mach/mach.h mach/mach_init.h mach/task.h mach/vm_map.h mach/vm_statistics.h"
-        " mach/semaphore.h mach/mach_error.h malloc/malloc.h os/lock.h machine/endian.h sys/event.h sys/sysctl.h"
+        " mach/semaphore.h mach/mach_error.h mach/vm_inherit.h mach/thread_policy.h malloc/malloc.h os/lock.h"
+        " machine/endian.h sys/event.h sys/sysctl.h pthread/qos.h dispatch/dispatch.h"
         " libkern/OSByteOrder.h libkern/OSCacheControl.h crt_externs.h libproc.h CommonCrypto/CommonRandom.h"
-        " CommonCrypto/CommonCryptoError.h ";
+        " CommonCrypto/CommonCryptoError.h Accelerate/Accelerate.h ";
     return listed_word(names, n);
 }
 #endif
@@ -902,7 +903,11 @@ static void header_gated_macros(I&& included, T&& text, F&& fn, N&& intm) {
     if (included("sys/stat.h"))
         text("st_atimespec st_atim\nst_mtimespec st_mtim\nst_ctimespec st_ctim\n");
     if (included("fcntl.h"))
-        text("F_RDADVISE 44\nF_RDAHEAD 45\nF_NOCACHE 48\nF_GETPATH 50\nF_FULLFSYNC 51\n");
+        text("F_RDADVISE 44\nF_RDAHEAD 45\nF_NOCACHE 48\nF_GETPATH 50\nF_FULLFSYNC 51\n"
+             "F_PREALLOCATE 42\nF_SETSIZE 43\nF_ALLOCATECONTIG 2\nF_ALLOCATEALL 4\n"
+             "F_PEOFPOSMODE 3\nF_VOLPOSMODE 4\n");
+    if (included("mach/vm_inherit.h"))
+        text("VM_INHERIT_SHARE 0\nVM_INHERIT_COPY 1\nVM_INHERIT_NONE 2\nVM_INHERIT_DONATE_COPY 3\n");
     if (included("mach/mach.h") || included("mach/mach_init.h") || included("mach/task.h") || included("mach/vm_map.h")
         || included("mach/semaphore.h") || included("mach/mach_error.h") || included("mach/vm_statistics.h"))
         text("KERN_SUCCESS 0\nKERN_INVALID_ARGUMENT 4\nKERN_FAILURE 5\nKERN_ABORTED 14\nKERN_OPERATION_TIMED_OUT 49\n"
@@ -918,6 +923,8 @@ static void header_gated_macros(I&& included, T&& text, F&& fn, N&& intm) {
     if (included("libproc.h")) text("PROC_PIDREGIONINFO 7\nPROC_PIDREGIONINFO_SIZE 96\nPROC_PIDPATHINFO_MAXSIZE 4096\n");
     if (included("CommonCrypto/CommonRandom.h") || included("CommonCrypto/CommonCryptoError.h")) text("kCCSuccess 0\n");
     if (included("sys/mount.h") || included("sys/param.h")) text("MNT_RDONLY 0x1\nMNT_LOCAL 0x1000\n");
+    if (included("stdio.h"))
+        text("RENAME_SECLUDE 1\nRENAME_SWAP 2\nRENAME_EXCL 4\nRENAME_NOFOLLOW_ANY 8\n_STDIO_H_ 1\n__STDIO_H_ 1\n");
     if (included("sys/ioctl.h"))
         fn("_IOWR(g, n, t) (0xc0000000ul | (sizeof(t) & 0x1fff) << 16 | (g) << 8 | (n))\n");
     if (included("pthread.h"))

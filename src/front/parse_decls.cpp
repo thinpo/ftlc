@@ -5060,7 +5060,7 @@ void Parser::file_scope_asm() {
     for (usize i = 0, open = 0; i + 1 < text.size(); ++i) {
         if (!open && text[i] == '"' && (i == 0 || text[i - 1] != '\\')) open = 2;
         else if (open == 2 && text[i] == '"' && text[i - 1] != '\\') open = 0;
-        else if (!open && text[i] == '#' && (i == 0 || text[i - 1] != '\''))
+        else if (arch_info.arch != Arch::A64 && !open && text[i] == '#' && (i == 0 || text[i - 1] != '\''))
             while (i + 1 < text.size() && text[i + 1] != '\n') ++i;
         else if (!open && text[i] == '/' && text[i + 1] == '*') open = 1, text[i] = text[i + 1] = ' ', ++i;
         else if (open == 1 && text[i] == '*' && text[i + 1] == '/') open = 0, text[i] = text[i + 1] = ' ', ++i;
@@ -5273,7 +5273,9 @@ void Parser::file_scope_asm() {
             if (all[e] == ';' && !quote && cut == StringView::npos) break;
             if (quote && all[e] == '\\' && e + 1 < all.size() && all[e + 1] != '\n') ++e;
             else if (all[e] == '"' && cut == StringView::npos && (quote || e == 0 || all[e - 1] != '\\')) quote = !quote;
-            else if (all[e] == '#' && !quote && cut == StringView::npos && (e == 0 || all[e - 1] != '\'')) cut = e;
+            else if (arch_info.arch != Arch::A64 && all[e] == '#' && !quote && cut == StringView::npos
+                     && (e == 0 || all[e - 1] != '\''))
+                cut = e;
         }
         StringView line = trim(all.substr(0, min(e, cut)));
         all = e == all.size() ? StringView() : all.substr(e + 1);
@@ -5326,7 +5328,10 @@ void Parser::file_scope_asm() {
                                 || (sn.starts_with(".gnu") && !sn.starts_with(".gnu.linkonce"))
                                 || (sn == ".discard" && !defines_label(all.substr(0, all.find(".popsection"))))
                             ? Skip
-                        : sn.starts_with(".text") || flags.contains('x') ? Text : Data);
+                        : sn.starts_with(".text") || sn.starts_with("__TEXT") || sn.starts_with("__text")
+                                  || flags.contains('x') || arg.contains("pure_instructions")
+                            ? Text
+                            : Data);
             tls = sn.starts_with(".tdata") || sn.starts_with(".tbss") || flags.contains('T');
             continue;
         }
@@ -5455,6 +5460,45 @@ void Parser::file_scope_asm() {
     flush();
     for (const String& l : unset_labels) text_line(l + ":");
     if (code_lines.empty()) return;
+    if constexpr (arch_info.arch == Arch::A64) {
+        String out;
+        Vec<Pair<String, usize>> labels;
+        usize failed = 0;
+        if (String err = assemble_a64(code, out, &labels, &failed); !err.empty())
+            fatal(SrcLoc{code_lines[min(failed, code_lines.size() - 1)], 1},
+                  "cannot assemble this file-scope asm: {}", err);
+        for (auto& [l, pos] : labels) {
+            String raw = l;
+            if (l.starts_with("_") && !l.starts_with("__")) l.erase(0, 1);
+            if (!visible(raw) && !visible(l)) continue;
+            Vec<u8> bytes;
+            for (usize k = pos; k < out.size(); ++k) bytes.push_back(u8(out[k]));
+            if (bytes.empty()) bytes.push_back(0);
+            Type* ty = Types::array(char_type, i64(bytes.size()));
+            u32 sym = interner().intern(l);
+            Var* g = nullptr;
+            if (const Entry* e = lookup(sym); e && e->kind == EntryKind::Var && e->depth == 0)
+                g = static_cast<Var*>(e->p);
+            else if (!unit_hidden_vars_.empty())
+                g = unhide_var(sym);
+            if (!g) {
+                g = new_global(l, ty);
+                declare(sym, EntryKind::Var, g, 0, loc);
+            } else if (g->has_init && !asm_blobs_.contains(g)) {
+                fatal(loc, "file-scope asm: multiple definition of '{}'", l);
+            } else {
+                g->ty = ty;
+                if (!lookup(sym)) declare(sym, EntryKind::Var, g, 0, loc);
+            }
+            asm_blobs_.insert(g);
+            g->data = std::move(bytes);
+            g->has_init = true;
+            g->undefined = false;
+            g->align = 16;
+            af.data[l] = {g, 0};
+        }
+        return;
+    }
     if constexpr (!target_is_x64)
         fatal(loc, "file-scope asm functions for target {} are not supported by FTLC yet", target_name());
     String out;

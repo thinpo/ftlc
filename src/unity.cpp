@@ -12,6 +12,7 @@
 #include "front/libimage.cpp"
 #include "front/types.cpp"
 #include "arch/x64/att_asm.cpp"
+#include "arch/a64/a64_file_asm.cpp"
 #include "plugin/derive.cpp"
 #include "front/parser_state.cpp"
 #include "front/sema_exprs.cpp"

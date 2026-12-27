@@ -100,7 +100,7 @@ const UnsupportedFeature* unsupported_name(StringView n) {
         }
     constexpr const char* annex[] = {
         "strcpy_s",   "strncpy_s",  "strcat_s",   "strncat_s",  "strtok_s",   "strerror_s", "strerrorlen_s",
-        "strnlen_s",  "memcpy_s",   "memmove_s",  "memset_s",   "sprintf_s",  "snprintf_s", "printf_s",
+        "strnlen_s",  "memcpy_s",   "memmove_s",  "sprintf_s",  "snprintf_s", "printf_s",
         "fprintf_s",  "vsprintf_s", "vsnprintf_s", "vprintf_s", "vfprintf_s", "scanf_s",    "sscanf_s",
         "fscanf_s",   "vscanf_s",   "vsscanf_s",  "vfscanf_s",  "gets_s",     "fopen_s",    "freopen_s",
         "tmpfile_s",  "tmpnam_s",   "getenv_s",   "qsort_s",    "bsearch_s",  "localtime_s", "gmtime_s",

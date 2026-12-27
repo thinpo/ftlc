@@ -226,6 +226,9 @@ struct Options {
     Vec<const char*> inputs;
     Vec<String> lib_dirs;
     Vec<String> exports;
+    Vec<String> frameworks;
+    Vec<String> dylibs;
+    String sysroot;
     Vec<Pair<usize, String>> libs;
     String dep_file, dep_target;
     String output = Ftl::target_os_windows ? "a.exe" : "a.out";
@@ -763,8 +766,10 @@ void sanitize_option(StringView a) {
                  || name == "sanitize-recover") {
         } else {
             String s = "-f" + String(name) + "=" + String(c);
-            if (c == "address" || c == "thread" || c == "leak" || c == "hwaddress")
-                option_error("FTLC does not support '%s' (it has -fsanitize=undefined)", s.c_str());
+            if (c == "address" || c == "thread" || c == "leak" || c == "hwaddress") {
+                Ftl::diag_driver_message(false, s + " is ignored: FTLC has -fsanitize=undefined");
+                continue;
+            }
             option_error("'%s' is not supported by FTLC yet (FTLC has the -fsanitize=undefined checks)", s.c_str());
         }
     }
@@ -791,7 +796,7 @@ constexpr AcceptedOption accepted_f_options[] = {
     {"-f[no-]pic"}, {"-f[no-]PIE"}, {"-f[no-]pie"}, {"-fvisibility=*"}, {"-fvisibility-inlines-hidden"}, {"-fno-plt"},
     {"-f[no-]semantic-interposition"}, {"-f[no-]function-sections"}, {"-f[no-]data-sections"}, {"-fuse-ld=*"},
     {"-flto-partition=*"}, {"-fno-gnu-unique"},
-    {"-funroll-loops"}, {"-funroll-all-loops"}, {"-f[no-]tree-vectorize"}, {"-f[no-]tree-loop-vectorize"},
+    {"-funroll-loops"}, {"-funroll-all-loops"}, {"-falign-functions=*"}, {"-f[no-]tree-vectorize"}, {"-f[no-]tree-loop-vectorize"},
     {"-f[no-]tree-slp-vectorize"}, {"-f[no-]inline"}, {"-f[no-]inline-*"}, {"-f[no-]ipa-*"},
     {"-f[no-]omit-frame-pointer"}, {"-f[no-]optimize-sibling-calls"}, {"-fstrength-reduce"},
     {"-f[no-]tree-loop-distribute-patterns"}, {"-f[no-]schedule-insns"}, {"-f[no-]schedule-insns2"},
@@ -836,7 +841,7 @@ bool takes_value(StringView a) {
         || a == "-isystem" || a == "-iquote" || a == "-idirafter" || a == "-D" || a == "-U" || a == "-include"
         || a == "--color" || a == "--colour" || a == "-Xlinker" || a == "-Xassembler" || a == "--param"
         || a == "--pgo-train" || a == "--embed-directory"
-        || (Ftl::target_os_macos && (a == "-arch" || a == "-isysroot"));
+        || (Ftl::target_os_macos && (a == "-arch" || a == "-isysroot" || a == "-framework"));
 }
 
 int asm_extension(StringView path) {
@@ -939,7 +944,13 @@ Options parse_args(int argc, char** argv) {
         else if (Ftl::target_os_macos && a == "-arch" && i + 1 < argc) {
             if (StringView(argv[++i]) != "arm64")
                 option_error("'-arch %s': this ftlc builds arm64 programs only", argv[i]);
-        } else if (Ftl::target_os_macos && a == "-isysroot" && i + 1 < argc) ++i;
+        } else if (Ftl::target_os_macos && a == "-isysroot" && i + 1 < argc) {
+            o.sysroot = argv[++i];
+            String inc = o.sysroot + "/usr/include";
+            if (struct stat st; stat(inc.c_str(), &st) == 0 && S_ISDIR(st.st_mode)) o.after_dirs.push_back(inc);
+        } else if (Ftl::target_os_macos && a == "-framework" && i + 1 < argc) o.frameworks.push_back(argv[++i]);
+        else if (Ftl::target_os_macos && a.starts_with("-framework") && a.size() > 10)
+            o.frameworks.push_back(String(a.substr(10)));
         else if (Ftl::target_os_macos && a.starts_with("-mmacosx-version-min=")) continue;
         else if (!Ftl::target_is_x64 && a.starts_with("-mbranch-protection=")) {
             if (a != "-mbranch-protection=none" && !contains(ignored_hardening, a)) ignored_hardening.push_back(a);
@@ -1210,7 +1221,7 @@ Options parse_args(int argc, char** argv) {
             while (++i < argc) o.inputs.push_back(argv[i]), o.input_langs.push_back(o.lang);
         else if (a == "--param" && i + 1 < argc) ++i;
         else if (a.starts_with("--param=")) continue;
-        else if (a == "-shared")
+        else if (a == "-shared" || a == "-dynamiclib")
             option_error("'%s': FTLC does not support shared libraries (it writes static executables)",
                          a.c_str());
         else if (a == "-pg" || a == "--coverage")
@@ -1260,8 +1271,9 @@ Options parse_args(int argc, char** argv) {
         usize slash = in.rfind('/');
         StringView base = slash == StringView::npos ? in : in.substr(slash + 1);
         bool by_ext = o.input_langs[k] == Options::Lang::ByExtension;
-        if (!Ftl::target_is_x64 && (o.input_langs[k] >= Options::Lang::Asm || (by_ext && asm_extension(base))))
-            Ftl::fatal("'%s': assembly source files are supported on x86-64 only (this ftlc targets %s)", o.inputs[k],
+        if (Ftl::arch_info.arch == Ftl::Arch::Wasm
+            && (o.input_langs[k] >= Options::Lang::Asm || (by_ext && asm_extension(base))))
+            Ftl::fatal("'%s': assembly source files are not supported on %s", o.inputs[k],
                        Ftl::target_name().c_str());
         if (by_ext && (base.ends_with(".so") || base.contains(".so.") || base.ends_with(".dylib")))
             Ftl::fatal("'%s': FTLC does not support shared libraries", o.inputs[k]);
@@ -1272,6 +1284,27 @@ Options parse_args(int argc, char** argv) {
             for (const char* in : o.inputs)
                 if (struct stat is{}; stat(in, &is) == 0 && is.st_dev == os.st_dev && is.st_ino == os.st_ino)
                     Ftl::fatal("input file '%s' is the same as output file", in);
+    if (Ftl::target_os_macos) {
+        o.predefs += "#define __API_AVAILABLE(...)\n#define __API_DEPRECATED(...)\n"
+                     "#define __API_DEPRECATED_WITH_REPLACEMENT(...)\n#define __API_UNAVAILABLE(...)\n"
+                     "#define __OSX_AVAILABLE(...)\n#define __OSX_AVAILABLE_STARTING(...)\n";
+    }
+    if (Ftl::target_os_macos && o.sysroot.empty()) {
+        const char* sdk = std::getenv("SDKROOT");
+        for (String cand : {sdk ? String(sdk) : String(),
+                            String("/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"),
+                            String("/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk")})
+            if (!cand.empty()) {
+                if (struct stat st; stat(cand.c_str(), &st) == 0 && S_ISDIR(st.st_mode)) {
+                    o.sysroot = std::move(cand);
+                    break;
+                }
+            }
+    }
+    if (Ftl::target_os_macos && o.after_dirs.empty() && !o.sysroot.empty()) {
+        String inc = o.sysroot + "/usr/include";
+        if (struct stat st; stat(inc.c_str(), &st) == 0 && S_ISDIR(st.st_mode)) o.after_dirs.push_back(std::move(inc));
+    }
     o.quote_count = u32(o.quote_dirs.size());
     o.include_dirs.insert(o.include_dirs.begin(), o.quote_dirs.begin(), o.quote_dirs.end());
     o.include_dirs.insert(o.include_dirs.end(), o.system_dirs.begin(), o.system_dirs.end());
@@ -1909,7 +1942,7 @@ String asm_for_cpp(StringView s) {
             else if (c == '/' && k + 1 < line.size() && (line[k + 1] == '/' || line[k + 1] == '*')) {
                 if (line[k + 1] == '/') k = line.size();
                 else comment = true, out += c, c = line[++k];
-            } else if (c == '#' && !directive) break;
+            } else if (c == '#' && !directive && Ftl::arch_info.arch != Ftl::Arch::A64) break;
             else if (c == '$') {
                 out += "__FTL_DOLLAR__ ";
                 continue;
@@ -2771,6 +2804,95 @@ struct CacheSession {
 };
 CacheSession* cache_session = nullptr;
 
+struct MacDylibExports {
+    String install_name;
+    StringSet symbols;
+};
+void parse_tbd_list(StringView s, usize at, Vec<String>& out) {
+    usize lb = s.find('[', at);
+    usize rb = lb == StringView::npos ? StringView::npos : s.find(']', lb);
+    if (rb == StringView::npos) return;
+    StringView body = s.substr(lb + 1, rb - lb - 1);
+    for (usize i = 0; i < body.size();) {
+        while (i < body.size() && (body[i] == ' ' || body[i] == '\t' || body[i] == '\n' || body[i] == '\r' || body[i] == ',' || body[i] == '\'' || body[i] == '"'))
+            ++i;
+        usize j = i;
+        while (j < body.size() && body[j] != ',' && body[j] != ' ' && body[j] != '\t' && body[j] != '\n' && body[j] != '\r' && body[j] != '\'' && body[j] != '"')
+            ++j;
+        if (j > i) out.push_back(String(body.substr(i, j - i)));
+        i = j;
+    }
+}
+void load_tbd_symbols(StringView path, StringView sysroot, String& install_name, StringSet& syms, StringSet& seen) {
+    if (!seen.insert(String(path)).second || !file_exists(String(path))) return;
+    String text = read_file(String(path).c_str());
+    if (install_name.empty()) {
+        if (usize p = text.find("install-name:"); p != String::npos) {
+            usize q1 = text.find('\'', p);
+            usize q2 = q1 == String::npos ? String::npos : text.find('\'', q1 + 1);
+            if (q2 != String::npos) install_name = text.substr(q1 + 1, q2 - q1 - 1);
+        }
+    }
+    for (usize p = 0; (p = text.find("symbols:", p)) != String::npos; p += 8) {
+        Vec<String> list;
+        parse_tbd_list(text, p + 8, list);
+        for (const String& s : list)
+            if (s.size() > 1 && s[0] == '_') syms.insert(s.substr(1));
+    }
+    if (!sysroot.empty()) {
+        for (usize p = 0; (p = text.find("re-exports:", p)) != String::npos; p += 11) {
+            Vec<String> list;
+            parse_tbd_list(text, p + 11, list);
+            for (const String& r : list) {
+                String tbd = r;
+                if (tbd.ends_with(".dylib")) tbd.replace(tbd.size() - 6, 6, ".tbd");
+                else if (usize sl = tbd.rfind('/'); sl != String::npos && !tbd.ends_with(".tbd"))
+                    tbd += ".tbd";
+                load_tbd_symbols(String(sysroot) + tbd, sysroot, install_name, syms, seen);
+            }
+        }
+    }
+}
+MacDylibExports load_macos_dylib(StringView path, StringView sysroot) {
+    MacDylibExports res;
+    if (path.ends_with(".tbd")) {
+        StringSet seen;
+        load_tbd_symbols(path, sysroot, res.install_name, res.symbols, seen);
+        return res;
+    }
+    res.install_name = canonical_path(String(path));
+    String data = read_file(res.install_name.c_str());
+    if (data.size() < 32) return res;
+    auto u32_le = [&](usize o) { u32 v; std::memcpy(&v, data.data() + o, 4); return v; };
+    auto u32_be = [&](usize o) { return std::byteswap(u32_le(o)); };
+    usize base = 0;
+    if (u32_be(0) == 0xcafebabeu) {
+        u32 nfat = u32_be(4);
+        for (u32 i = 0; i < nfat && 8 + 20 * (i + 1) <= data.size(); ++i)
+            if (u32_be(8 + 20 * i) == 0x0100000cu) { base = u32_be(8 + 20 * i + 8); break; }
+    }
+    if (base + 32 > data.size() || u32_le(base) != 0xfeedfacfu) return res;
+    u32 ncmds = u32_le(base + 16);
+    usize lc = base + 32;
+    for (u32 i = 0; i < ncmds && lc + 8 <= data.size(); ++i) {
+        u32 cmd = u32_le(lc), cmdsize = u32_le(lc + 4);
+        if (cmd == 2 && lc + 24 <= data.size()) {
+            u32 symoff = u32_le(lc + 8), nsyms = u32_le(lc + 12), stroff = u32_le(lc + 16), strsize = u32_le(lc + 20);
+            for (u32 k = 0; k < nsyms && base + symoff + 16 * (k + 1) <= data.size(); ++k) {
+                usize s = base + symoff + 16 * k;
+                u32 strx = u32_le(s);
+                u8 type = u8(data[s + 4]);
+                if ((type & 0xef) == 0x0f && strx < strsize && base + stroff + strx < data.size()) {
+                    const char* nm = data.data() + base + stroff + strx;
+                    if (nm[0] == '_') res.symbols.insert(nm + 1);
+                }
+            }
+        }
+        if (!cmdsize) break;
+        lc += cmdsize;
+    }
+    return res;
+}
 void link_again(const Ftl::Program& prog, const Vec<Ftl::IR::UndefinedUse>& undefined) {
     if (dropped_members.empty()) return;
     UnorderedMap<StringView, usize> member_of;
@@ -3301,6 +3423,18 @@ int compile(Options& opt, Vec<Unit>* units, const char* object) {
     if (diag_errors()) diag_finish();
     if (!undefined_uses.empty()) {
         erase_if(undefined_uses, [](const IR::UndefinedUse& u) { return !u.irf->undefined_called; });
+        if (Ftl::target_os_macos && !opt.dylibs.empty() && !undefined_uses.empty() && !opt.assembly) {
+            Vec<MacDylibExports> loaded;
+            for (const String& d : opt.dylibs) loaded.push_back(load_macos_dylib(d, opt.sysroot));
+            erase_if(undefined_uses, [&](const IR::UndefinedUse& u) {
+                for (const MacDylibExports& m : loaded)
+                    if (!m.install_name.empty() && m.symbols.contains(u.irf->name)) {
+                        mod.host_imports[u.irf] = {m.install_name, u.irf->name};
+                        return true;
+                    }
+                return false;
+            });
+        }
         if (!undefined_uses.empty() && !opt.assembly) {
             link_again(prog, undefined_uses);
             IR::report_undefined(prog, undefined_uses, lo.units);
@@ -3778,8 +3912,38 @@ int compile_main(Options& opt) {
     Vec<Vec<Unit>> lib_units(opt.libs.size());
     Vec<String> lib_paths(opt.libs.size());
     bool libs_linked = false;
+    for (const String& fw : opt.frameworks) {
+        String tbd = opt.sysroot.empty()
+            ? String()
+            : opt.sysroot + "/System/Library/Frameworks/" + fw + ".framework/" + fw + ".tbd";
+        if (!tbd.empty() && file_exists(tbd)) opt.dylibs.push_back(std::move(tbd));
+        else opt.dylibs.push_back(fw);
+    }
     for (usize l = 0; l < opt.libs.size() && !opt.assembly; ++l) {
         const String& name = opt.libs[l].second;
+        if (Ftl::target_os_macos && !runtime_library(name) && !name.starts_with(':')) {
+            String dylib;
+            for (const String& dir : opt.lib_dirs)
+                if (String p = dir + "/lib" + name + ".dylib"; file_exists(p)) {
+                    dylib = std::move(p);
+                    break;
+                }
+            if (dylib.empty() && !opt.sysroot.empty())
+                if (String p = opt.sysroot + "/usr/lib/lib" + name + ".tbd"; file_exists(p))
+                    dylib = std::move(p);
+            if (dylib.empty())
+                for (const char* pre : {"/opt/homebrew/lib/lib", "/usr/local/lib/lib"}) {
+                    String p = String(pre) + name + ".dylib";
+                    if (file_exists(p)) {
+                        dylib = std::move(p);
+                        break;
+                    }
+                }
+            if (!dylib.empty()) {
+                opt.dylibs.push_back(std::move(dylib));
+                continue;
+            }
+        }
         for (const String& dir : opt.lib_dirs)
             if (String p = dir + "/" + (name.starts_with(':') ? name.substr(1) : "lib" + name + ".a"); file_exists(p)) {
                 if (!contains(lib_paths.begin(), lib_paths.begin() + l, p))

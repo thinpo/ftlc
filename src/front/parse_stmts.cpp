@@ -326,6 +326,10 @@ Stmt* Parser::asm_stmt(SrcLoc loc) {
                 t = x64, known = true;
                 break;
             }
+    if constexpr (arch_info.arch == Arch::A64)
+        if (t == "mrs %0,cntvct_el0" || t == "mrs %0, cntvct_el0" || t == "mrs %0,cntfrq_el0"
+            || t == "mrs %0, cntfrq_el0")
+            known = true;
     if (!known) fatal(loc, "inline assembly for target {} is not supported by FTLC yet",
                       target_name());
     auto reg_of = [&](const Operand& op) -> String {
@@ -438,6 +442,16 @@ Stmt* Parser::asm_stmt(SrcLoc loc) {
         return stmt_of(seq);
     }
     if (Stmt* bits = asm_bit_idiom(t, outs, ins, clobbers, loc)) return bits;
+    if (arch_info.arch == Arch::A64
+        && (t == "mrs %0,cntvct_el0" || t == "mrs %0, cntvct_el0" || t == "mrs %0,cntfrq_el0"
+            || t == "mrs %0, cntfrq_el0")) {
+        if (outs.size() != 1 || !ins.empty())
+            fatal(loc, "inline assembly template \"{}\" is not supported by FTLC yet", tmpl);
+        AsmOp k = t.contains("cntfrq") ? AsmOp::Cntfrq : AsmOp::Cntvct;
+        Expr* e = mk(ExprKind::Syscall, long_type, loc);
+        e->ival = i64(k);
+        return expr_stmt(assign(outs[0].e, cast(e, outs[0].e->ty)), loc);
+    }
     AsmOp simple = AsmOp::Barrier;
     if (!target_is_x64 && t == "ud2")
         simple = AsmOp::Trap;

@@ -469,6 +469,7 @@ struct Var {
         i32 string_index;
         Var* target = nullptr;
         i64 addend = 0;
+        Func* fn = nullptr;
     };
     Vec<Reloc> relocs;
 };
@@ -747,6 +748,8 @@ struct Program {
     Vec<Pair<Func*, Var*>> weak_addrs;
     Vec<Pair<Var*, u32>> section_vars;
     i64 fn_ids = 0;
+    Vec<Func*> fn_by_id;
+    Var* fn_addr_tab = nullptr;
     struct WeakInit {
         Var* obj;
         u32 off;

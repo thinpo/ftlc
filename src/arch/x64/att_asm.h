@@ -17,6 +17,8 @@ struct AsmSymRef {
 };
 String assemble_att(StringView text, String& out, Vec<AsmSymRef>* ext = nullptr,
                     Vec<Pair<String, usize>>* labels = nullptr, usize* align = nullptr, usize* failed_line = nullptr);
+String assemble_a64(StringView text, String& out, Vec<Pair<String, usize>>* labels = nullptr,
+                    usize* failed_line = nullptr);
 Vec<StringView> asm_split(StringView s, char c);
 bool asm_number(StringView s, i64& v);
 String asm_expand(StringView text, String& out, usize* err_line = nullptr);

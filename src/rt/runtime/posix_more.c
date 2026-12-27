@@ -916,8 +916,29 @@ void syslog(int pri, const char* f, ...) {
   vsyslog(pri, f, ap);
   va_end(ap);
 }
+extern void* __ftl_fn_addrs[];
+void* __ftl_fn_addr(long id) {
+  if (!id) return 0;
+  if ((unsigned long)id >= 0x10000) return (void*)id;
+  return __ftl_fn_addrs[id];
+}
 typedef struct { const char* dli_fname; void* dli_fbase; const char* dli_sname; void* dli_saddr; } Dl_info;
 static int __ftl_dl_failed;
+#if defined(__APPLE__)
+void* dlopen(const char* file, int mode) {
+  void* h = __darwin_dlopen(file, mode);
+  __ftl_dl_failed = h == 0;
+  return h;
+}
+void* dlsym(void* handle, const char* name) {
+  void* s = __darwin_dlsym(handle, name);
+  __ftl_dl_failed = s == 0;
+  return s;
+}
+int dlclose(void* handle) { return __darwin_dlclose(handle); }
+char* dlerror(void) { return __darwin_dlerror(); }
+int dladdr(const void* addr, Dl_info* info) { return __darwin_dladdr(addr, info); }
+#else
 void* dlopen(const char* file, int mode) { return __ftl_dl_failed = 1, (void*)0; }
 void* dlsym(void* handle, const char* name) { return __ftl_dl_failed = 1, (void*)0; }
 int dlclose(void* handle) { return __ftl_dl_failed = 1, -1; }
@@ -927,6 +948,7 @@ char* dlerror(void) {
   return failed ? "FTLC does not support dynamic loading" : 0;
 }
 int dladdr(const void* addr, Dl_info* info) { return 0; }
+#endif
 #if !defined(__x86_64__)
 void* memset(void* d, int c, unsigned long n) {
   unsigned char* p = (unsigned char*)d;

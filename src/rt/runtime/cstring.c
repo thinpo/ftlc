@@ -520,6 +520,12 @@ void* memset_explicit(void* p, int c, unsigned long n) {
   __builtin_ftl_asm(10, 0, p);
   return p;
 }
+int memset_s(void* s, unsigned long smax, int c, unsigned long n) {
+  if (!s || n > smax) return 22;
+  memset(s, c, n);
+  __builtin_ftl_asm(10, 0, s);
+  return 0;
+}
 void bcopy(const void* s, void* d, unsigned long n) { memmove(d, s, n); }
 __attribute__((pure)) int bcmp(const void* a, const void* b, unsigned long n) { return memcmp(a, b, n); }
 char* index(const char* s, int c) { return strchr(s, c); }

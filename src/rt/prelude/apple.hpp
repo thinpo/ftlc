@@ -1,7 +1,7 @@
 // MIT License, see LICENSE
 // Copyright (c) 2026 Rysana, Inc.
 
-//@section-cr mach-o/dyld.h mach/mach_time.h sys/sysctl.h crt_externs.h mach/mach.h mach/mach_init.h mach/task.h mach/vm_map.h mach/semaphore.h mach/mach_error.h malloc/malloc.h os/lock.h sys/event.h libkern/OSCacheControl.h libproc.h CommonCrypto/CommonRandom.h CommonCrypto/CommonCryptoError.h mm_malloc.h
+//@section-cr mach-o/dyld.h mach/mach_time.h sys/sysctl.h crt_externs.h mach/mach.h mach/mach_init.h mach/task.h mach/vm_map.h mach/semaphore.h mach/mach_error.h mach/vm_inherit.h mach/thread_policy.h malloc/malloc.h os/lock.h sys/event.h sys/mman.h sys/fcntl.h fcntl.h pthread.h pthread/qos.h dispatch/dispatch.h execinfo.h libkern/OSCacheControl.h libproc.h CommonCrypto/CommonRandom.h CommonCrypto/CommonCryptoError.h mm_malloc.h Accelerate/Accelerate.h
 #if defined(__APPLE__)
 typedef int kern_return_t;
 typedef struct mach_timebase_info { unsigned numer, denom; } mach_timebase_info_data_t;
@@ -122,4 +122,54 @@ int __ftl_mac_kevent(int kq, const void* in, int n, void* out, int room, const v
 int kevent(int kq, const struct kevent* in, int n, struct kevent* out, int room, const struct timespec* wait) {
   return __ftl_mac_kevent(kq, in, n, out, room, wait);
 }
+enum { VM_INHERIT_SHARE = 0, VM_INHERIT_COPY = 1, VM_INHERIT_NONE = 2, VM_INHERIT_DONATE_COPY = 3 };
+int minherit(void* addr, unsigned long len, int inherit);
+int mincore(void* addr, unsigned long len, char* vec);
+int mlock(const void* addr, unsigned long len);
+int mlockall(int flags);
+enum { MCL_CURRENT = 1, MCL_FUTURE = 2 };
+int renamex_np(const char* old_path, const char* new_path, unsigned flags);
+typedef struct fstore {
+  unsigned fst_flags;
+  int fst_posmode;
+  long fst_offset;
+  long fst_length;
+  long fst_bytesalloc;
+} fstore_t;
+void* pthread_get_stackaddr_np(unsigned long t);
+unsigned long pthread_get_stacksize_np(unsigned long t);
+typedef unsigned pthread_qos_class_t;
+typedef void* dispatch_object_t;
+typedef void* dispatch_semaphore_t;
+typedef unsigned long dispatch_time_t;
+enum { DISPATCH_TIME_NOW = 0, DISPATCH_TIME_FOREVER = ~0ull };
+dispatch_semaphore_t dispatch_semaphore_create(long value);
+long dispatch_semaphore_wait(dispatch_semaphore_t s, dispatch_time_t timeout);
+long dispatch_semaphore_signal(dispatch_semaphore_t s);
+void dispatch_retain(dispatch_object_t object);
+void dispatch_release(dispatch_object_t object);
+int backtrace(void** buffer, int size);
+char** backtrace_symbols(void* const* buffer, int size);
+void backtrace_symbols_fd(void* const* buffer, int size, int fd);
+typedef unsigned thread_port_t;
+typedef int thread_policy_flavor_t;
+typedef int* thread_policy_t;
+enum { THREAD_AFFINITY_POLICY = 4, THREAD_AFFINITY_POLICY_COUNT = 1 };
+typedef struct thread_affinity_policy { int affinity_tag; } thread_affinity_policy_data_t;
+thread_port_t mach_thread_self(void);
+kern_return_t thread_policy_set(thread_port_t thread, thread_policy_flavor_t flavor, thread_policy_t policy,
+                                mach_msg_type_number_t count);
+enum CBLAS_ORDER { CblasRowMajor = 101, CblasColMajor = 102 };
+enum CBLAS_TRANSPOSE { CblasNoTrans = 111, CblasTrans = 112, CblasConjTrans = 113 };
+typedef unsigned long vDSP_Length;
+typedef long vDSP_Stride;
+double cblas_ddot(int n, const double* x, int incx, const double* y, int incy);
+void cblas_dgemm(int order, int transa, int transb, int m, int n, int k, double alpha, const double* a, int lda,
+                 const double* b, int ldb, double beta, double* c, int ldc);
+void cblas_sgemv(int order, int trans, int m, int n, float alpha, const float* a, int lda, const float* x, int incx,
+                 float beta, float* y, int incy);
+void vDSP_vdivD(const double* b, vDSP_Stride ib, const double* a, vDSP_Stride ia, double* c, vDSP_Stride ic,
+                vDSP_Length n);
+void vvlog(double* y, const double* x, const int* n);
+void vvexp(double* y, const double* x, const int* n);
 #endif

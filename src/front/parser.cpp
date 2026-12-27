@@ -242,6 +242,22 @@ Program Parser::run() {
     prog_.vec_grow[1] = hook(HookId::rt_vec_grow);
     if (view_on_) prog_.view = build_view();
     prog_.fn_ids = first_func_id + i64(func_by_id_.size()) - 1;
+    prog_.fn_by_id = func_by_id_;
+    if (!func_by_id_.empty()) {
+        u64 n = u64(prog_.fn_ids) + 1;
+        Type* ty = Types::array(ptr(void_type), i64(n));
+        Var* tab = new_global("__ftl_fn_addrs", ty);
+        tab->has_init = true;
+        tab->data.assign(n * 8, 0);
+        for (usize k = 0; k < func_by_id_.size(); ++k) {
+            Func* f = func_by_id_[k];
+            while (f->link) f = f->link;
+            f->referenced = true;
+            if (f->body) prog_.roots.push_back(f);
+            tab->relocs.push_back({u32((first_func_id + i64(k)) * 8), -1, nullptr, 0, f});
+        }
+        prog_.fn_addr_tab = tab;
+    }
     return std::move(prog_);
 }
 

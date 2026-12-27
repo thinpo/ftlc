@@ -728,6 +728,13 @@ char* ptsname(int fd) {
   return ptsname_r(fd, buf, sizeof buf) ? 0 : buf;
 }
 //@section-cr netdb.h libintl.h
+#ifndef __FTL_HOSTENT
+#define __FTL_HOSTENT
+struct hostent { char* h_name; char** h_aliases; int h_addrtype; int h_length; char** h_addr_list; };
+#endif
+struct hostent* gethostbyname(const char* name);
+struct hostent* gethostbyaddr(const void* addr, unsigned len, int type);
+int getnameinfo(const struct sockaddr* sa, unsigned len, char* host, unsigned hl, char* serv, unsigned sl, int flags);
 struct protoent { char* p_name; char** p_aliases; int p_proto; };
 struct servent { char* s_name; char** s_aliases; int s_port; char* s_proto; };
 struct protoent* getprotobyname(const char* name) {

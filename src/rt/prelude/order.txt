@@ -38,6 +38,7 @@ c_headers.hpp
 apple.hpp macos
 cmath.hpp
 intrinsics.hpp
+neon.hpp
 posix.hpp
 alloc_containers.hpp
 alloc_nodes.hpp

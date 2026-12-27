@@ -854,6 +854,8 @@ int __ftl_mac_kevent(int kq, const void* in, int n, void* out, int room, const v
     if (e[1] >> 16 & 0x4000) e[2] = (unsigned long)__ftl_mac_errno((int)e[2]);
   return r;
 }
+int mlock(const void* addr, unsigned long len) { return (int)__ftl_sysret(__ftl_mac_ret(__darwin_mlock(addr, len))); }
+int mlockall(int flags) { return (int)__ftl_sysret(__ftl_mac_ret(__darwin_mlockall(flags))); }
 int pthread_set_qos_class_self_np(unsigned c, int priority) { return (int)__ftl_mac_errno(__darwin_pthread_set_qos_class_self_np(c, priority)); }
 int pthread_cond_timedwait_relative_np(pthread_cond_t* c, pthread_mutex_t* m, const struct timespec* wait) {
   struct timespec t;
@@ -893,4 +895,33 @@ int sysctl(int* mib, unsigned words, void* old, unsigned long* n, void* v, unsig
 }
 int sysctlbyname(const char* name, void* old, unsigned long* n, void* v, unsigned long vn) {
   return (int)__ftl_sysret(__ftl_mac_ret(__darwin_sysctlbyname(name, old, n, v, vn)));
+}
+int minherit(void* addr, unsigned long len, int inherit) {
+  return (int)__ftl_sysret(__ftl_mac_ret(__darwin_minherit(addr, len, inherit)));
+}
+int mincore(void* addr, unsigned long len, char* vec) {
+  return (int)__ftl_sysret(__ftl_mac_ret(__darwin_mincore(addr, len, vec)));
+}
+int renamex_np(const char* old_path, const char* new_path, unsigned flags) {
+  return (int)__ftl_sysret(__ftl_mac_ret(__darwin_renamex_np(old_path, new_path, flags)));
+}
+void* pthread_get_stackaddr_np(pthread_t t) {
+  long h = t ? __ftl_mac_pthread(__ftl_thread_tid(t)) : __darwin_pthread_self();
+  return h ? __darwin_pthread_get_stackaddr_np(h) : 0;
+}
+unsigned long pthread_get_stacksize_np(pthread_t t) {
+  long h = t ? __ftl_mac_pthread(__ftl_thread_tid(t)) : __darwin_pthread_self();
+  return h ? __darwin_pthread_get_stacksize_np(h) : 0;
+}
+void* dispatch_semaphore_create(long value) { return __darwin_dispatch_semaphore_create(value); }
+long dispatch_semaphore_wait(void* s, unsigned long timeout) { return __darwin_dispatch_semaphore_wait(s, timeout); }
+long dispatch_semaphore_signal(void* s) { return __darwin_dispatch_semaphore_signal(s); }
+void dispatch_retain(void* object) { if (object) __darwin_dispatch_retain(object); }
+void dispatch_release(void* object) { if (object) __darwin_dispatch_release(object); }
+int backtrace(void** buffer, int size) { return __darwin_backtrace(buffer, size); }
+char** backtrace_symbols(void* const* buffer, int size) { return __darwin_backtrace_symbols(buffer, size); }
+void backtrace_symbols_fd(void* const* buffer, int size, int fd) { __darwin_backtrace_symbols_fd(buffer, size, fd); }
+unsigned mach_thread_self(void) { return __darwin_mach_thread_self(); }
+int thread_policy_set(unsigned thread, int flavor, int* policy, unsigned count) {
+  return __darwin_thread_policy_set(thread, flavor, policy, count);
 }

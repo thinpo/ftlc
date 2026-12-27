@@ -46,6 +46,7 @@ __FTL_SAME1(int, fchdir, int) __FTL_SAME1(int, fsync, int) __FTL_SAME1(int, dup,
 __FTL_SAME1(int, setuid, unsigned) __FTL_SAME1(int, setgid, unsigned) __FTL_SAME1(int, getpgid, int)
 __FTL_SAME1(int, getsid, int) __FTL_SAME2(int, ftruncate, int, long) __FTL_SAME2(int, truncate, const char*, long)
 __FTL_SAME2(int, munmap, void*, unsigned long) __FTL_SAME2(int, mlock, const void*, unsigned long)
+__FTL_SAME1(int, mlockall, int)
 __FTL_SAME2(int, munlock, const void*, unsigned long) __FTL_SAME2(int, nanosleep, const void*, void*)
 __FTL_SAME2(int, flock, int, int) __FTL_SAME2(int, listen, int, int) __FTL_SAME2(int, shutdown, int, int)
 __FTL_SAME2(int, setpgid, int, int) __FTL_SAME2(int, getgroups, int, unsigned*)
@@ -101,7 +102,8 @@ int __darwin_pthread_sigmask(int, const unsigned*, unsigned*);
 long __darwin_pwrite(int, const void*, unsigned long, long); long __darwin_read(int, void*, unsigned long);
 long __darwin_readlinkat(int, const char*, char*, unsigned long); char* __darwin_realpath(const char*, char*);
 long __darwin_recvfrom(int, void*, unsigned long, int, void*, unsigned*); long __darwin_recvmsg(int, void*, int);
-int __darwin_renameatx_np(int, const char*, int, const char*, unsigned); int __darwin_sched_get_priority_max(int);
+int __darwin_renameatx_np(int, const char*, int, const char*, unsigned); int __darwin_renamex_np(const char*, const char*, unsigned);
+int __darwin_sched_get_priority_max(int);
 int __darwin_sched_get_priority_min(int); long __darwin_sendmsg(int, const void*, int);
 long __darwin_sendto(int, const void*, unsigned long, int, const void*, unsigned); int __darwin_setegid(unsigned);
 int __darwin_seteuid(unsigned); int __darwin_setitimer(int, const void*, void*);
@@ -113,12 +115,22 @@ int __darwin_socket(int, int, int); int __darwin_socketpair(int, int, int, int*)
 int __darwin_statfs(const char*, void*); int __darwin_symlinkat(const char*, int, const char*);
 void __darwin_sync(void); long __darwin_sysconf(int);
 int __darwin_sysctlbyname(const char*, void*, unsigned long*, void*, unsigned long); int __darwin_tcdrain(int);
+void* __darwin_dlopen(const char*, int); void* __darwin_dlsym(void*, const char*); int __darwin_dlclose(void*);
+char* __darwin_dlerror(void); int __darwin_dladdr(const void*, void*);
+void* __darwin_gethostbyaddr(const void*, unsigned, int);
 int __darwin_tcflow(int, int); int __darwin_tcflush(int, int); int __darwin_tcgetattr(int, void*);
 int __darwin_tcgetsid(int); int __darwin_tcsendbreak(int, int); int __darwin_tcsetattr(int, int, const void*);
 unsigned long __darwin_times(void*); int __darwin_ttyname_r(int, char*, unsigned long);
 unsigned short __darwin_umask(unsigned short); int __darwin_uname(void*); int __darwin_unlinkat(int, const char*, int);
 int __darwin_utimensat(int, const char*, const void*, int); int __darwin_wait4(int, int*, int, void*);
 long __darwin_write(int, const void*, unsigned long);
+int __darwin_minherit(void*, unsigned long, int); int __darwin_mincore(void*, unsigned long, char*);
+void* __darwin_dispatch_semaphore_create(long); long __darwin_dispatch_semaphore_wait(void*, unsigned long);
+long __darwin_dispatch_semaphore_signal(void*); void __darwin_dispatch_retain(void*); void __darwin_dispatch_release(void*);
+int __darwin_backtrace(void**, int); char** __darwin_backtrace_symbols(void* const*, int);
+void __darwin_backtrace_symbols_fd(void* const*, int, int);
+unsigned __darwin_mach_thread_self(void);
+int __darwin_thread_policy_set(unsigned, int, int*, unsigned);
 struct __ftl_mac_stat {
   int dev; unsigned short mode, nlink; unsigned long ino; unsigned uid, gid; int rdev, pad;
   long atim[2], mtim[2], ctim[2], birth[2]; long size, blocks; int blksize; unsigned flags, gen; int spare; long spares[2];

@@ -747,6 +747,7 @@ struct Global {
         i32 string_index;
         i32 global_index = -1;
         i64 addend = 0;
+        Function* fn = nullptr;
     };
     Vec<Reloc> relocs;
 };

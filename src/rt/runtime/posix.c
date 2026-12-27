@@ -884,8 +884,22 @@ int getaddrinfo(const char* node, const char* service, const struct addrinfo* hi
   *res = head;
   return 0;
 }
+#ifndef __FTL_HOSTENT
+#define __FTL_HOSTENT
 struct hostent { char* h_name; char** h_aliases; int h_addrtype; int h_length; char** h_addr_list; };
+#endif
 int h_errno;
+struct hostent* gethostbyaddr(const void* addr, unsigned len, int type) {
+#if defined(__APPLE__)
+  struct hostent* h = (struct hostent*)__darwin_gethostbyaddr(addr, len, type);
+  if (!h) h_errno = 1;
+  return h;
+#else
+  (void)addr, (void)len, (void)type;
+  h_errno = 1;
+  return 0;
+#endif
+}
 struct hostent* gethostbyname(const char* name) {
   static struct hostent h;
   static unsigned char addrs[8][16];

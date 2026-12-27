@@ -146,7 +146,9 @@ int mprotect(void* a, unsigned long n, int prot) { return __ftl_sysret(__builtin
 #if !defined(__APPLE__)
 int madvise(void* a, unsigned long n, int advice) { return __ftl_sysret(__builtin_syscall(__FTL_NR_madvise, (long)a, (long)n, advice)); }
 #endif
+#if !defined(__APPLE__)
 int mincore(void* a, unsigned long n, unsigned char* vec) { return __ftl_sysret(__builtin_syscall(__FTL_NR_mincore, (long)a, (long)n, (long)vec)); }
+#endif
 int sched_getcpu(void) {
   unsigned cpu = 0;
   return __builtin_syscall(__FTL_NR_getcpu, (long)&cpu, 0, 0) < 0 ? -1 : (int)cpu;

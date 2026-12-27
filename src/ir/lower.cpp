@@ -337,7 +337,7 @@ static void place_sections(LowerShared& sh, const Vec<Pair<Var*, u32>>& bounds) 
         obj.data.resize(obj.size, 0);
         obj.align = max(obj.align, al);
         obj.zero &= g.zero, obj.readonly &= g.readonly;
-        for (const Global::Reloc& r : g.relocs) obj.relocs.push_back({r.offset + at, r.string_index, r.global_index, r.addend});
+        for (const Global::Reloc& r : g.relocs) obj.relocs.push_back({r.offset + at, r.string_index, r.global_index, r.addend, r.fn});
         g.relocs.clear();
         moved[v->id] = {it->second, at};
         sh.section_at[v] = at;
@@ -363,6 +363,7 @@ class Lowerer {
     static Module run(Program& prog, const LowerOptions& opts) {
         LowerShared sh{prog, opts};
         Module& mod = sh.mod;
+        Vec<Pair<Global::Reloc*, Func*>> fn_relocs;
         mod.strings = std::move(*prog.strings);
         mod.string_used.assign(mod.strings.size(), false);
         mod.global_uses_ready = true;
@@ -402,9 +403,10 @@ class Lowerer {
                     continue;
                 }
                 gl.relocs.push_back(
-                    {r.offset, r.target ? -1 : r.string_index, r.target ? r.target->id : -1, r.addend}
+                    {r.offset, r.target ? -1 : r.string_index, r.target ? r.target->id : -1, r.addend, nullptr}
                 );
-                if (!r.target) mod.string_used[r.string_index] = true;
+                if (r.fn) fn_relocs.push_back({&gl.relocs.back(), r.fn});
+                if (!r.target && !r.fn) mod.string_used[r.string_index] = true;
             }
         }
         if (!prog.section_vars.empty()) place_sections(sh, bounds);
@@ -499,6 +501,8 @@ class Lowerer {
                         mod.string_used.push_back(true);
                     }
                 }
+        for (auto [reloc, fn] : fn_relocs)
+            if (fn->lower_node) reloc->fn = LowerShared::node_of(fn).irf;
         mod.main = prog.main ? LowerShared::node_of(prog.main).irf : nullptr;
         if (prog.exc_active) mod.exc_flag = prog.exc_active->id;
         mod.fn_ids = prog.fn_ids;
@@ -3010,6 +3014,18 @@ class Lowerer {
             case ExprKind::Cast: {
                 Inst* v = value(e->a);
                 if (e->ty->kind == TypeKind::Void) return v;
+                if (prog_.fn_addr_tab && e->a->ty->kind == TypeKind::Ptr && e->a->ty->base
+                    && e->a->ty->base->kind == TypeKind::Func && !e->a->ty->mem_of
+                    && (e->ty->is_integer() || (e->ty->kind == TypeKind::Ptr
+                        && !(e->ty->base && e->ty->base->kind == TypeKind::Func)))) {
+                    Inst* id = v->ty == Ty::I64 ? v : convert(v, e->a->ty, e->a->ty);
+                    Inst* tab = var_addr(prog_.fn_addr_tab);
+                    Inst* slot = emit(Op::Add, ptr_ty, {tab, emit(Op::Mul, Ty::I64, {id, iconst(8, Ty::I64)})});
+                    Inst* addr = load(e->a->ty, slot);
+                    Inst* raw = emit(Op::Uge, Ty::I32, {id, iconst(0x10000, Ty::I64)});
+                    Inst* picked = emit(Op::Select, Ty::I64, {raw, id, addr});
+                    return convert(picked, e->a->ty, e->ty);
+                }
                 if (ub_ && e->a->ty->is_float() && e->ty->is_integer() && san(SanFloatCast)) [[unlikely]]
                     ub_float_cast(e, v);
                 if (ub_ && e->vec_elem && san(SanSignedOverflow)) [[unlikely]]

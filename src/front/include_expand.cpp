@@ -145,6 +145,7 @@ struct IncludeFiles {
         String n(name);
         if (at) *at = -1;
         if (n.empty()) return "";
+        if (angle && from < 0 && Ftl::builtin_header(name, false, true)) return "";
         if (n[0] == '/') return exists(n) ? n : "";
         if (!angle && from < 0)
             if (String path = dir + n; exists(path)) return path;

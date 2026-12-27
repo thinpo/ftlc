@@ -1210,6 +1210,17 @@ Expr* Parser::cast_full(Expr* e, Type* to, bool expl) {
 }
 
 Expr* Parser::scalar_cast(Expr* e, Type* to) {
+    if (e->ty->kind == TypeKind::Ptr && e->ty->base && e->ty->base->kind == TypeKind::Func && !e->ty->mem_of
+        && (to->is_integer() || (to->kind == TypeKind::Ptr && !(to->base && to->base->kind == TypeKind::Func)))) {
+        if (Func* fn = runtime_func("__ftl_fn_addr")) {
+            Expr* id = un(ExprKind::Cast, long_type, e);
+            Expr* c = mk(ExprKind::Call, ptr(void_type), e->loc);
+            c->fn = fn;
+            use(fn);
+            c->args().push_back(id);
+            return same_type(to, c->ty) ? c : scalar_cast(c, to);
+        }
+    }
     if (e->kind == ExprKind::Int && to->is_integer() && !(e->ty->is_ptr() && e->ty->base->kind == TypeKind::Func))
         return int_lit(wrap_int(e->ival, to), to, e->loc);
     if (e->kind == ExprKind::Int && to->kind == TypeKind::Ptr) return int_lit(e->ival, to, e->loc);
